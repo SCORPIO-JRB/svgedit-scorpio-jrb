@@ -356,11 +356,18 @@ test.describe('Functional test campaign: files and export', () => {
     const errors = watchErrors(page)
     await load(page, '<rect x="20" y="20" width="200" height="100" fill="#f90"/>' +
       '<foreignObject x="0" y="300" width="100" height="40"><div xmlns="http://www.w3.org/1999/xhtml">html</div></foreignObject>')
+    // Chromium will not let a drawn foreignObject out of the canvas, Firefox
+    // does: the refusal is the same in every browser.
+    await page.evaluate(() => {
+      HTMLCanvasElement.prototype.toDataURL = () => { throw new DOMException('Refused', 'SecurityError') }
+    })
     await page.locator('#se-export').click()
     await page.locator('[role=menuitem]').filter({ hasText: 'Image or PDF' }).click()
     await page.locator('se-export-dialog').locator('button', { hasText: 'OK' }).first().click()
-    await expect(page.locator('se-elix-alert-dialog[opened]')).toContainText('could not be exported')
-    await expect(page.locator('se-elix-alert-dialog[opened]')).not.toContainText('notification.')
-    expect(errors.filter((e) => /Tainted/.test(e))).toEqual([])
+    const alert = page.locator('se-elix-alert-dialog[opened]')
+    await expect(alert).toContainText('could not be exported')
+    await expect(alert).toContainText('foreignObject elements cannot be drawn in an image')
+    await expect(alert).not.toContainText('notification.')
+    expect(errors).toEqual([])
   })
 })
