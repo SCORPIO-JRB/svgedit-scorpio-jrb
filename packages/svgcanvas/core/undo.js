@@ -59,6 +59,16 @@ export const getUndoManager = () => {
 
   return new UndoManager({
     /**
+     * A step was added, or the history emptied: the editor shows whether
+     * undo and redo can run.
+     * @fires module:undo.SvgCanvas#event:historyChanged
+     * @returns {void}
+     */
+    historyChanged () {
+      svgCanvas.call('historyChanged')
+    },
+
+    /**
      * Sends the pending `changed` notification if a command threw before
      * completing, so that the next undo or redo starts from a clean state.
      * @returns {void}

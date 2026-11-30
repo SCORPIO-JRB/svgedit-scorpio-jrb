@@ -1530,6 +1530,9 @@ export class Inspector {
     const selected = this.editor.svgCanvas?.getSelectedElements().filter(Boolean) ?? []
     const none = selected.length === 0
     const frame = none && Boolean(this.editor.frames?.selected)
+    // Symbols, images and their groups have no paint of their own: the
+    // boxes would show that of the object selected before.
+    const painted = shapesOf(selected).length > 0
     for (const section of this.root.querySelectorAll('.se-section')) {
       const name = section.dataset.section
       let shown
@@ -1538,7 +1541,9 @@ export class Inspector {
       else if (name === 'document' || name === 'frames' || name === 'layer') shown = none && Boolean(section.querySelector('.se-section-body').children.length)
       // Without a selection, they give the paint of the next shape: only
       // with a drawing tool (lot Fond). The page has its background.
-      else if (['fill', 'stroke', 'appearance'].includes(name)) shown = !none || !UNPAINTED_MODES.has(this.editor.svgCanvas?.getMode?.())
+      else if (none && ['fill', 'stroke', 'appearance'].includes(name)) shown = !UNPAINTED_MODES.has(this.editor.svgCanvas?.getMode?.())
+      else if (['fill', 'stroke'].includes(name)) shown = painted
+      else if (name === 'appearance') shown = true
       else shown = [...section.querySelector('.se-section-body').children].some(isShown)
       if (name === 'actions') {
         // The verbs are in the "…" menu: its button shows when one applies.

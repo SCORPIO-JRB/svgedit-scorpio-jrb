@@ -153,11 +153,14 @@ class MainMenu {
       if (!this.editor.customExportImage) {
         openExportWindow()
       }
-      /* const results = */ await this.editor.svgCanvas.rasterExport(
-        imgType,
-        quality,
-        this.editor.exportWindowName
-      )
+      try {
+        await this.editor.svgCanvas.rasterExport(imgType, quality, this.editor.exportWindowName)
+      } catch (err) {
+        // Said, instead of nothing happening.
+        const t = (key) => this.editor.i18next.t(key)
+        const foreign = this.editor.svgCanvas.getSvgContent().querySelector('foreignObject')
+        seAlert(foreign ? `${t('notification.exportFailed')} ${t('notification.exportNoforeignObject')}` : t('notification.exportFailed'))
+      }
     }
   }
 

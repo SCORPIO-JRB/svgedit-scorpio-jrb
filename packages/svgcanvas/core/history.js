@@ -415,7 +415,8 @@ export class ChangeElementCommand extends Command {
             setHref(this.elem, String(value))
           }
         } else if (isNullishOrEmpty) {
-          this.elem.setAttribute(attr, '')
+          // Removed, as undo does: an empty value written first was an
+          // error of the browser for a length (rx="" on a redo).
           this.elem.removeAttribute(attr)
         } else if (attr.startsWith('se:') && !this.elem.hasAttribute(attr)) {
           // An attribute of the editor namespace (a lock, lot V7) is created
@@ -681,6 +682,7 @@ export class UndoManager {
   resetUndoStack () {
     this.undoStack = []
     this.undoStackPointer = 0
+    this.handler_?.historyChanged?.()
   }
 
   /**
@@ -791,6 +793,9 @@ export class UndoManager {
       this.undoStack.splice(0, this.undoStack.length - this.limit)
     }
     this.undoStackPointer = this.undoStack.length
+    // A step added after the "changed" event of its change (a field of the
+    // inspector) left Undo disabled when the history was empty before.
+    this.handler_?.historyChanged?.()
   }
 
   /**

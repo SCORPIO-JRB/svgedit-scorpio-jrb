@@ -967,7 +967,6 @@ const copySelectedElements = () => {
  * @returns {void}
  */
 const groupSelectedElements = (type, urlArg) => {
-  const selectedElements = svgCanvas.getSelectedElements()
   if (!type) {
     type = 'g'
   }
@@ -999,23 +998,18 @@ const groupSelectedElements = (type, urlArg) => {
   if (type === 'a') {
     setHref(g, url)
   }
+  // An object alone in a link goes with its link.
+  const elems = getSelectedInDocumentOrder().map((elem) =>
+    elem.parentNode.tagName === 'a' && elem.parentNode.childNodes.length === 1 ? elem.parentNode : elem)
+  // The group takes the place of the topmost object: the objects grouped
+  // cover what they covered, and are covered by what covered them. It was
+  // put above everything.
+  const topmost = elems.at(-1)
+  if (topmost?.parentNode === g.parentNode) { topmost.after(g) }
   batchCmd.addSubCommand(new InsertElementCommand(g))
 
   // now move all children into the group
-  let i = selectedElements.length
-  while (i--) {
-    let elem = selectedElements[i]
-    if (!elem) {
-      continue
-    }
-
-    if (
-      elem.parentNode.tagName === 'a' &&
-      elem.parentNode.childNodes.length === 1
-    ) {
-      elem = elem.parentNode
-    }
-
+  for (const elem of elems) {
     const oldNextSibling = elem.nextSibling
     const oldParent = elem.parentNode
     // An object of another group (objects that look the same, taken in the
@@ -1829,6 +1823,7 @@ const cycleElement = next => {
       }
     }
   }
+  // selectOnly tells the new selection. The array read above is the old
+  // one: sent again, the panels showed the fields of the object left.
   svgCanvas.selectOnly([elem], true)
-  svgCanvas.call('selected', selectedElements)
 }

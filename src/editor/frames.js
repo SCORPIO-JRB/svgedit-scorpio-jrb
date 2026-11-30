@@ -89,10 +89,13 @@ export const downloadSvg = (name, text) => {
 
 /**
  * A file name from a frame name: « Chaufferie N°2 » → "Chaufferie N°2.svg".
+ * A name that ends with .svg already (the document "untitled.svg") keeps a
+ * single extension: the export was "untitled.svg.svg".
  * @param {string} name
  * @returns {string}
  */
-export const fileNameOf = (name) => `${String(name || 'frame').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'frame'}.svg`
+export const fileNameOf = (name) =>
+  `${String(name || 'frame').replace(/[\\/:*?"<>|]+/g, '-').trim().replace(/\.svg$/i, '').trim() || 'frame'}.svg`
 
 export class FrameLayer {
   /**

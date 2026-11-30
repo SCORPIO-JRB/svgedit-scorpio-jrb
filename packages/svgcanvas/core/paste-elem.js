@@ -176,8 +176,11 @@ export const finishPaste = (pasted, batchCmd, type, x, y) => {
 
     const bbox = getStrokedBBoxDefaultVisible(pasted)
     if (bbox && Number.isFinite(ctrX) && Number.isFinite(ctrY)) {
-      const cx = ctrX - (bbox.x + bbox.width / 2)
-      const cy = ctrY - (bbox.y + bbox.height / 2)
+      // By whole units: the copy keeps the fractions of the original (x=50
+      // gave x=270.00500488281256 at the middle of a view), within half a
+      // unit of the point.
+      const cx = Math.round(ctrX - (bbox.x + bbox.width / 2))
+      const cy = Math.round(ctrY - (bbox.y + bbox.height / 2))
       const dx = pasted.map(() => cx)
       const dy = pasted.map(() => cy)
       const cmd = svgCanvas.moveSelectedElements(dx, dy, false)

@@ -1278,22 +1278,16 @@ const getIssues = () => {
   // remove the selected outline before serializing
   svgCanvas.clearSelection()
 
-  // Check for known CanVG issues
   const issues = []
   const issueCodes = []
 
-  // Selector and notice
+  // Selector and notice. The image is drawn by the browser, no longer by
+  // CanVG: blurs, dashes and texts appear as on the canvas, and the notes
+  // that said otherwise were wrong. A foreignObject may still be left out.
   const issueList = {
-    feGaussianBlur: uiStrings.NoBlur,
-    foreignObject: uiStrings.NoforeignObject,
-    '[stroke-dasharray]': uiStrings.NoDashArray
+    foreignObject: uiStrings.exportNoforeignObject
   }
   const content = svgCanvas.getSvgContent()
-
-  // Add font/text check if Canvas Text API is not implemented
-  if (!('font' in document.querySelector('CANVAS').getContext('2d'))) {
-    issueList.text = uiStrings.NoText
-  }
 
   for (const [sel, descr] of Object.entries(issueList)) {
     if (content.querySelectorAll(sel).length) {
@@ -1393,7 +1387,15 @@ const rasterExport = (
           ctx.drawImage(img, 0, 0, width, height)
           URL.revokeObjectURL(url)
 
-          const datauri = canvas.toDataURL(mimeType, quality)
+          // A drawing the browser will not let out of the canvas (a
+          // foreignObject) threw here, and the export never ended.
+          let datauri
+          try {
+            datauri = canvas.toDataURL(mimeType, quality)
+          } catch (err) {
+            reject(err)
+            return
+          }
           let blobUrl
 
           const onExportComplete = blobUrl => {

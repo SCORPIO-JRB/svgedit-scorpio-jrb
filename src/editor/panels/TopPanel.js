@@ -15,13 +15,17 @@ const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
 const SIMILAR_CRITERIA = ['symbol', 'fill', 'stroke']
 // Elements alone whose box has W and H fields: they are scaled from its top
 // left corner, as by a grip. A text always keeps its proportions. An
-// imported file (<use>) is placed and sized by its transform.
-const SIZED_ALONE = new Set(['path', 'polyline', 'g', 'text', 'use'])
+// imported file (<use>) is placed and sized by its transform. A star or a
+// polygon of the tool too, as by its grips: its own fields stay.
+const SIZED_ALONE = new Set(['path', 'polyline', 'polygon', 'g', 'text', 'use'])
 // Elements alone whose X and Y fields describe their box without the stroke,
 // as for a multi-selection and the dimension label: they have no x or y,
 // or, for a <use>, an x and a y that its transform moves (the fields showed
-// "null" for an import, placed by its transform only).
-const POSITIONED_BY_BOX = new Set(['path', 'polyline', 'g', 'use'])
+// "null" for an import, placed by its transform only). A star or a polygon
+// of the tool has a centre that only the tool reads. A text keeps the
+// translation of a drag (lot Texte): its x and y no longer told where it was;
+// its W and H are already those of its box.
+const POSITIONED_BY_BOX = new Set(['path', 'polyline', 'polygon', 'g', 'use', 'text'])
 /**
  * The kind of an element for its geometry fields. A polygon of a file is
  * placed and sized by its box, as a polyline (lot S2: it had the angle
@@ -311,7 +315,7 @@ class TopPanel {
         this.displayTool('selected_panel')
         this.displayTool('angle_panel')
         // Elements in this array already have coord fields
-        if (['line', 'circle', 'ellipse', 'polygon'].includes(kind)) {
+        if (['line', 'circle', 'ellipse'].includes(kind)) {
           this.hideTool('xy_panel')
         } else if (POSITIONED_BY_BOX.has(kind)) {
           // The box without the stroke, as for a multi-selection.

@@ -18,7 +18,7 @@ import './dialogs/index.js'
 
 import { isMac } from '@svgedit/svgcanvas/common/browser'
 import { CommandRegistry } from './commands.js'
-import { readsOwnKeys, NAVIGATION_KEYS, eventShortcut } from './shortcuts.js'
+import { readsOwnKeys, NAVIGATION_KEYS, eventShortcut, HISTORY_SHORTCUTS, committedField } from './shortcuts.js'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
@@ -37,6 +37,9 @@ import { ungroupSelected } from './binding.js'
 import { RETIRED_SHORTCUTS } from './simplification.js'
 
 const { $id, $click, decode64 } = SvgCanvas
+
+/** The note of each issue of an image export, by its code. */
+const EXPORT_ISSUE_KEYS = { foreignObject: 'exportNoforeignObject' }
 
 /**
  *
@@ -185,14 +188,16 @@ class Editor extends EditorStartup {
       },
       {
         id: 'select_next_tab',
-        key: 'tab',
+        // The focus stays on the canvas: the next Tab selects the next
+        // object again (F6 goes to the panels).
+        key: ['tab', true],
         fn: () => {
           this.svgCanvas.cycleElement(0)
         }
       },
       {
         id: 'select_previous_tab',
-        key: 'shift+tab',
+        key: ['shift+tab', true],
         fn: () => {
           this.svgCanvas.cycleElement(1)
         }
@@ -700,7 +705,11 @@ class Editor extends EditorStartup {
       // reads its own keys has the focus (lot V3: a toolbar button that was
       // clicked no longer takes them away).
       const path = e.composedPath()
-      if (path.some(readsOwnKeys)) return
+      if (path.some(readsOwnKeys)) {
+        // Except undo and redo in a numeric field whose value was sent.
+        if (!HISTORY_SHORTCUTS.has(eventShortcut(e)) || !committedField(path)) return
+        e.preventDefault()
+      }
       // On a focused control, Tab, Enter, Space and the arrows keep their
       // meaning there (next control, press, move in a group of buttons).
       const origin = path[0]
@@ -764,7 +773,10 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   exportHandler (win, data) {
-    const { issues, exportWindowName } = data
+    const { exportWindowName } = data
+    // The notes in the language of the editor, from their codes.
+    const issues = (data.issueCodes ?? []).map((code) =>
+      this.i18next.t(`notification.${EXPORT_ISSUE_KEYS[code] ?? 'exportNoforeignObject'}`))
     this.exportWindow = window.open('', exportWindowName) // A hack to get the window via JSON-able name without opening a new one
     if (!this.exportWindow || this.exportWindow.closed) {
       seAlert(this.i18next.t('notification.popupWindowBlocked'))
@@ -783,7 +795,7 @@ class Editor extends EditorStartup {
         const pre = '\n \u2022 '
         note +=
           '\n\n' +
-          this.i18next.t('notification..noteTheseIssues') +
+          this.i18next.t('notification.noteTheseIssues') +
           pre +
           issues.join(pre)
       }
@@ -1035,9 +1047,11 @@ class Editor extends EditorStartup {
     // text element was previously in focus
     this.topPanel.updateContextPanel()
 
-    // In the event a gradient was flipped:
+    // The paints (a gradient flipped), the stroke width (the Scale tool, an
+    // undo), the opacity and the id the step changed. The fields are set
+    // without sending their change.
     if (this.selectedElement && mode === 'select') {
-      this.bottomPanel.updateColorpickers()
+      this.topPanel.update()
     }
     this.classStyles?.refresh()
 
