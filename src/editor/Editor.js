@@ -38,6 +38,9 @@ import { RETIRED_SHORTCUTS } from './simplification.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
+/** The note of each issue of an image export, by its code. */
+const EXPORT_ISSUE_KEYS = { foreignObject: 'exportNoforeignObject' }
+
 /**
  *
  */
@@ -770,7 +773,10 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   exportHandler (win, data) {
-    const { issues, exportWindowName } = data
+    const { exportWindowName } = data
+    // The notes in the language of the editor, from their codes.
+    const issues = (data.issueCodes ?? []).map((code) =>
+      this.i18next.t(`notification.${EXPORT_ISSUE_KEYS[code] ?? 'exportNoforeignObject'}`))
     this.exportWindow = window.open('', exportWindowName) // A hack to get the window via JSON-able name without opening a new one
     if (!this.exportWindow || this.exportWindow.closed) {
       seAlert(this.i18next.t('notification.popupWindowBlocked'))
@@ -789,7 +795,7 @@ class Editor extends EditorStartup {
         const pre = '\n \u2022 '
         note +=
           '\n\n' +
-          this.i18next.t('notification..noteTheseIssues') +
+          this.i18next.t('notification.noteTheseIssues') +
           pre +
           issues.join(pre)
       }

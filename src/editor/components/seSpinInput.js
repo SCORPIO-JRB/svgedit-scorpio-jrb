@@ -106,9 +106,12 @@ export class SESpinInput extends HTMLElement {
     this.inputEventsConnected = false
     this.#mixed = false
     // The arrows of a field showing "Mixed" change each element's own value.
-    const { stepUp, stepDown } = this.$input
-    this.$input.stepUp = () => (this.#mixed ? this.#stepMixed(1) : stepUp.call(this.$input))
-    this.$input.stepDown = () => (this.#mixed ? this.#stepMixed(-1) : stepDown.call(this.$input))
+    // The methods of the spin box are read at each step: in a field built out
+    // of the page (the contextual bar), the spin box is not upgraded yet here,
+    // and its arrows threw.
+    const own = (name) => Object.getPrototypeOf(this.$input)[name].call(this.$input)
+    this.$input.stepUp = () => (this.#mixed ? this.#stepMixed(1) : own('stepUp'))
+    this.$input.stepDown = () => (this.#mixed ? this.#stepMixed(-1) : own('stepDown'))
     // The icon and the letter drag the value, as in Figma.
     for (const handle of [this.$img, this.$label]) {
       attachScrub(handle, {

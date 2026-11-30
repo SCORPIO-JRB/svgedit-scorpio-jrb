@@ -1387,9 +1387,11 @@ const mouseUpEvent = (evt) => {
         svgCanvas.selectorManager?.clearDragOffset?.()
         // if it was being dragged/resized
         const hasPointerDelta = realX !== svgCanvas.getRStartX() || realY !== svgCanvas.getRStartY()
+        // A selection rectangle moves nothing: it recorded a "position" step
+        // whose undo took the translation of a dragged text away.
         const shouldCommitTransform = mouseUpMode === 'select'
           ? didMoveSelection
-          : hasPointerDelta
+          : mouseUpMode === 'resize' && hasPointerDelta
         if (shouldCommitTransform) {
           // Only recalculate dimensions after actual dragging/resizing to avoid
           // unwanted transform flattening on simple clicks

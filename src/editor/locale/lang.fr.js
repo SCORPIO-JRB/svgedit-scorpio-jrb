@@ -1010,9 +1010,10 @@ export default {
     retrieving: 'Récupération de « %s »…',
     popupWindowBlocked: 'Popup window may be blocked by browser',
     exportNoBlur: 'Blurred elements will appear as un-blurred',
-    exportNoforeignObject: 'foreignObject elements will not appear',
+    exportNoforeignObject: 'Les éléments foreignObject ne peuvent pas être rendus en image.',
     exportNoDashArray: 'Strokes will appear filled',
     exportNoText: 'Text may not appear as expected',
+    exportFailed: "Le dessin n'a pas pu être exporté en image.",
     editorPreferencesMsg: 'By default and where supported, SVG-Edit can store your editor preferences and SVG content locally on your machine so you do not need to add these back each time you load SVG-Edit. If, for privacy reasons, you do not wish to store this information on your machine, you can change away from the default option below.',
     source_dialog_note: 'Copy the contents of this box into a text editor, then save the file with a .svg extension.',
     language_reload: "La nouvelle langue s'applique au prochain chargement de l'éditeur."

@@ -262,10 +262,14 @@ export default {
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {
-          if (type === 'save' && handle !== null) {
+          // Without the File System Access API (Firefox, Safari, a page
+          // served over plain http), a file opened has no handle and a save
+          // is a download that gives none back: handle.name threw at each
+          // save, and the download was always called untitled.svg.
+          if (type === 'save' && handle) {
             const throwIfExistingHandleNotGood = false
             handle = await fileSave(blob, {
-              fileName: 'untitled.svg',
+              fileName: svgEditor.title,
               extensions: ['.svg']
             }, handle, throwIfExistingHandleNotGood)
           } else {
@@ -274,10 +278,14 @@ export default {
               extensions: ['.svg']
             })
           }
-          svgEditor.topPanel.updateTitle(handle.name)
+          const savedName = handle?.name ?? svgEditor.title
+          svgEditor.topPanel.updateTitle(savedName)
+          // The changes are in the file: the top bar says so, and leaving
+          // the page no longer warns.
+          svgEditor.showSaveWarning = false
           svgCanvas.runExtensions('onSavedDocument', {
-            name: handle.name,
-            kind: handle.kind
+            name: savedName,
+            kind: handle?.kind ?? 'file'
           })
         } catch (err) {
           if (err.name !== 'AbortError') {

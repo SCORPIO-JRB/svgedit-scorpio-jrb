@@ -415,7 +415,8 @@ export class ChangeElementCommand extends Command {
             setHref(this.elem, String(value))
           }
         } else if (isNullishOrEmpty) {
-          this.elem.setAttribute(attr, '')
+          // Removed, as undo does: an empty value written first was an
+          // error of the browser for a length (rx="" on a redo).
           this.elem.removeAttribute(attr)
         } else if (attr.startsWith('se:') && !this.elem.hasAttribute(attr)) {
           // An attribute of the editor namespace (a lock, lot V7) is created
