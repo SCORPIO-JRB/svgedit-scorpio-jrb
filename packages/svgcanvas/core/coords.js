@@ -68,8 +68,9 @@ const pathMap = [
 // lists the lowercase 'z'; derive its type rather than hardcoding it.
 const CLOSEPATH_TYPE = pathMap.indexOf('z')
 
-// One unit in the last place of a single precision number, relatively.
-const SINGLE_PRECISION_NOISE = 2 ** -23
+// Two units in the last place of a single precision number, relatively: a
+// grip computes x + tx with them (40 became 39.99999523162842).
+const SINGLE_PRECISION_NOISE = 2 ** -22
 
 /**
  * A value computed with a matrix of the SVG DOM, which holds single precision

@@ -1387,11 +1387,13 @@ const mouseUpEvent = (evt) => {
         svgCanvas.selectorManager?.clearDragOffset?.()
         // if it was being dragged/resized
         const hasPointerDelta = realX !== svgCanvas.getRStartX() || realY !== svgCanvas.getRStartY()
-        // A selection rectangle moves nothing: it recorded a "position" step
-        // whose undo took the translation of a dragged text away.
+        // A selection rectangle moves nothing, and is no click either: it
+        // recorded a "position" step whose undo took the translation of a
+        // dragged text away.
+        const rubberBand = mouseUpMode === 'multiselect' && hasPointerDelta
         const shouldCommitTransform = mouseUpMode === 'select'
           ? didMoveSelection
-          : mouseUpMode === 'resize' && hasPointerDelta
+          : hasPointerDelta && !rubberBand
         if (shouldCommitTransform) {
           // Only recalculate dimensions after actual dragging/resizing to avoid
           // unwanted transform flattening on simple clicks
@@ -1481,7 +1483,7 @@ const mouseUpEvent = (evt) => {
 
           resizeSelectors(selectedElements)
           // no change in position/size, so maybe we should move to pathedit
-        } else {
+        } else if (!rubberBand) {
           if (mouseUpMode === 'resize') {
             // A click on a grip, without a move: the three transforms that
             // the press added for the gesture go, or the file keeps them
