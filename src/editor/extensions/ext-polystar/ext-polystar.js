@@ -27,7 +27,7 @@ export default {
   async init () {
     const svgEditor = this
     const { svgCanvas } = svgEditor
-    const { ChangeElementCommand } = svgCanvas.history
+    const { ChangeElementCommand, BatchCommand } = svgCanvas.history
     const addToHistory = (cmd) => { svgCanvas.undoMgr.addCommandToHistory(cmd) }
     const { $id, $click } = svgCanvas
     let selElems
@@ -49,17 +49,6 @@ export default {
     }
 
     /**
-     *
-     * @param {string} attr attribute to change
-     * @param {string|Float} val new value
-     * @returns {void}
-     */
-    const setAttr = (attr, val) => {
-      svgCanvas.changeSelectedAttribute(attr, val)
-      svgCanvas.call('changed', selElems)
-    }
-
-    /**
      * @param {Float} n angle
      * @return {Float} cotangeante
      */
@@ -70,6 +59,117 @@ export default {
      * @returns {Float} sec
      */
     const sec = (n) => 1 / Math.cos(n)
+
+    /**
+     * The points of a star: `point` outer vertices at `r` from the centre,
+     * and between them inner vertices at `r2`, turned by `radialshift`
+     * radians. The first two vertices are repeated at the end.
+     * @param {{cx: number, cy: number, point: number, r: number, r2: number, radialshift: number, orient: string}} star
+     * @returns {string}
+     */
+    const starPoints = ({ cx, cy, point, r, r2, radialshift, orient }) => {
+      const turn = (angle) => {
+        if (orient === 'point') return angle - Math.PI / 2
+        if (orient === 'edge') return angle + Math.PI / point - Math.PI / 2
+        return angle
+      }
+      let polyPoints = ''
+      for (let s = 0; point >= s; s++) {
+        let angle = turn(2.0 * Math.PI * (s / point))
+        polyPoints += (r * Math.cos(angle) + cx) + ',' + (r * Math.sin(angle) + cy) + ' '
+        if (!isNaN(r2)) {
+          angle = turn(2.0 * Math.PI * (s / point) + Math.PI / point) + radialshift
+          polyPoints += (r2 * Math.cos(angle) + cx) + ',' + (r2 * Math.sin(angle) + cy) + ' '
+        }
+      }
+      return polyPoints
+    }
+
+    /**
+     * The points of a regular polygon of `sides` edges of length `edge`. The
+     * first vertex is repeated at the end.
+     * @param {{cx: number, cy: number, sides: number, edge: number}} polygon
+     * @returns {string}
+     */
+    const polygonPoints = ({ cx, cy, sides, edge }) => {
+      const circumradius = (edge / 2) * cot(Math.PI / sides) * sec(Math.PI / sides)
+      let points = ''
+      for (let s = 0; sides >= s; s++) {
+        const angle = (2.0 * Math.PI * s) / sides
+        points += (circumradius * Math.cos(angle) + cx) + ',' + (circumradius * Math.sin(angle) + cy) + ' '
+      }
+      return points
+    }
+
+    /**
+     * The centre and the radius of a star or a polygon of the tool as it is
+     * drawn. A move or a resize (grips, fields, arrows) changes its points,
+     * not its attributes cx, cy, r and edge, which keep those of its drawing.
+     * @param {SVGPolygonElement} elem
+     * @returns {{cx: number, cy: number, radius: number}|null} The radius of
+     *   its outer vertices (the points of a star)
+     */
+    const drawnShape = (elem) => {
+      const star = elem.getAttribute('shape') === 'star'
+      const list = elem.points
+      // Without the vertices repeated at the end: they would pull the centre.
+      const count = (list?.numberOfItems ?? 0) - (star ? 2 : 1)
+      if (count < 2) return null
+      const vertices = []
+      for (let i = 0; i < count; i++) {
+        const { x, y } = list.getItem(i)
+        vertices.push({ x, y })
+      }
+      const cx = vertices.reduce((sum, v) => sum + v.x, 0) / count
+      const cy = vertices.reduce((sum, v) => sum + v.y, 0) / count
+      const outer = star ? vertices.filter((_, i) => i % 2 === 0) : vertices
+      const radius = outer.reduce((sum, v) => sum + Math.hypot(v.x - cx, v.y - cy), 0) / outer.length
+      return Number.isFinite(cx) && Number.isFinite(cy) && radius > 0 ? { cx, cy, radius } : null
+    }
+
+    /**
+     * Gives the selected stars, or polygons, of the tool new parameters: each
+     * is drawn again around its centre at its size, in one step of the
+     * history.
+     * @param {"star"|"regularPoly"} shape
+     * @param {Object<string, string>} changes - Attributes and their new values
+     * @returns {void}
+     */
+    const reshape = (shape, changes) => {
+      const elems = (selElems ?? []).filter((elem) => elem?.getAttribute('shape') === shape)
+      const batch = new BatchCommand(`Change ${shape === 'star' ? 'star' : 'polygon'}`)
+      for (const elem of elems) {
+        const drawn = drawnShape(elem)
+        if (!drawn) continue
+        const value = (attr) => Number(changes[attr] ?? elem.getAttribute(attr))
+        const attrs = { ...changes, cx: drawn.cx, cy: drawn.cy }
+        if (shape === 'star') {
+          const multiplier = value('starRadiusMultiplier') || 3
+          attrs.r = drawn.radius
+          attrs.r2 = drawn.radius / multiplier
+          attrs.points = starPoints({
+            cx: drawn.cx,
+            cy: drawn.cy,
+            point: value('point'),
+            r: attrs.r,
+            r2: attrs.r2,
+            radialshift: value('radialshift') || 0,
+            orient: elem.getAttribute('orient') || 'point'
+          })
+        } else {
+          // Its edges keep their length: R = edge / (2 sin(π / sides)).
+          attrs.edge = 2 * drawn.radius * Math.sin(Math.PI / Number(elem.getAttribute('sides')))
+          attrs.points = polygonPoints({ cx: drawn.cx, cy: drawn.cy, sides: value('sides'), edge: attrs.edge })
+        }
+        const oldValues = {}
+        for (const attr of Object.keys(attrs)) oldValues[attr] = elem.getAttribute(attr)
+        for (const [attr, val] of Object.entries(attrs)) elem.setAttribute(attr, val)
+        batch.addSubCommand(new ChangeElementCommand(elem, oldValues))
+      }
+      if (batch.isEmpty()) return
+      addToHistory(batch)
+      svgCanvas.call('changed', elems)
+    }
 
     return {
       name: svgEditor.i18next.t(`${name}:name`),
@@ -116,7 +216,7 @@ export default {
         const panelTemplate = document.createElement('template')
         panelTemplate.innerHTML = `
           <div id="star_panel">
-            <se-spin-input id="starNumPoints" label="${label0}" min=1 step=1 value=5 title="${title0}">
+            <se-spin-input id="starNumPoints" label="${label0}" min=3 step=1 value=5 title="${title0}">
             </se-spin-input>
             <se-spin-input id="RadiusMultiplier" label="${label1}" min=1 step=2.5 value=3 title="${title1}">
             </se-spin-input>
@@ -124,7 +224,7 @@ export default {
             </se-spin-input>
           </div>
           <div id="polygon_panel">
-            <se-spin-input size="3" id="polySides" min=1 step=1 value=5 label="${label3}" title="${title3}">
+            <se-spin-input size="3" id="polySides" min=3 step=1 value=5 label="${label3}" title="${title3}">
             </se-spin-input>
           </div>
         `
@@ -134,108 +234,16 @@ export default {
         showPanel(false, 'star')
         showPanel(false, 'polygon')
         $id('starNumPoints').addEventListener('change', (event) => {
-          setAttr('point', event.target.value)
-          const orient = 'point'
-          const point = event.target.value
-          let i = selElems.length
-          while (i--) {
-            const elem = selElems[i]
-            if (elem.hasAttribute('r')) {
-              const oldPoint = elem.getAttribute('point')
-              const oldPoints = elem.getAttribute('points')
-              const radialshift = elem.getAttribute('radialshift')
-              let xpos = 0
-              let ypos = 0
-              if (elem.points) {
-                const list = elem.points
-                const len = list.numberOfItems
-                for (let i = 0; i < len; ++i) {
-                  const pt = list.getItem(i)
-                  xpos += parseFloat(pt.x)
-                  ypos += parseFloat(pt.y)
-                }
-                const cx = xpos / len
-                const cy = ypos / len
-                const circumradius = Number(elem.getAttribute('r'))
-                const inradius = circumradius / elem.getAttribute('starRadiusMultiplier')
-
-                let polyPoints = ''
-                for (let s = 0; point >= s; s++) {
-                  let angle = 2.0 * Math.PI * (s / point)
-                  if (orient === 'point') {
-                    angle -= Math.PI / 2
-                  } else if (orient === 'edge') {
-                    angle = angle + Math.PI / point - Math.PI / 2
-                  }
-
-                  let x = circumradius * Math.cos(angle) + cx
-                  let y = circumradius * Math.sin(angle) + cy
-
-                  polyPoints += x + ',' + y + ' '
-
-                  if (!isNaN(inradius)) {
-                    angle = 2.0 * Math.PI * (s / point) + Math.PI / point
-                    if (orient === 'point') {
-                      angle -= Math.PI / 2
-                    } else if (orient === 'edge') {
-                      angle = angle + Math.PI / point - Math.PI / 2
-                    }
-                    angle += radialshift
-
-                    x = inradius * Math.cos(angle) + cx
-                    y = inradius * Math.sin(angle) + cy
-
-                    polyPoints += x + ',' + y + ' '
-                  }
-                }
-                elem.setAttribute('points', polyPoints)
-                addToHistory(new ChangeElementCommand(elem, { point: oldPoint, points: oldPoints }))
-              }
-            }
-          }
+          reshape('star', { point: event.target.value })
         })
         $id('RadiusMultiplier').addEventListener('change', (event) => {
-          setAttr('starRadiusMultiplier', event.target.value)
+          reshape('star', { starRadiusMultiplier: event.target.value })
         })
         $id('radialShift').addEventListener('change', (event) => {
-          setAttr('radialshift', event.target.value)
+          reshape('star', { radialshift: event.target.value })
         })
         $id('polySides').addEventListener('change', (event) => {
-          setAttr('sides', event.target.value)
-          const sides = event.target.value
-          let i = selElems.length
-          while (i--) {
-            const elem = selElems[i]
-            if (elem.hasAttribute('edge')) {
-              const oldSides = elem.getAttribute('sides')
-              const oldPoints = elem.getAttribute('points')
-              let xpos = 0
-              let ypos = 0
-              if (elem.points) {
-                const list = elem.points
-                const len = list.numberOfItems
-                for (let i = 0; i < len; ++i) {
-                  const pt = list.getItem(i)
-                  xpos += parseFloat(pt.x)
-                  ypos += parseFloat(pt.y)
-                }
-                const cx = xpos / len
-                const cy = ypos / len
-                const edg = elem.getAttribute('edge')
-                const inradius = (edg / 2) * cot(Math.PI / sides)
-                const circumradius = inradius * sec(Math.PI / sides)
-                let points = ''
-                for (let s = 0; sides >= s; s++) {
-                  const angle = (2.0 * Math.PI * s) / sides
-                  const x = circumradius * Math.cos(angle) + cx
-                  const y = circumradius * Math.sin(angle) + cy
-                  points += x + ',' + y + ' '
-                }
-                elem.setAttribute('points', points)
-                addToHistory(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
-              }
-            }
-          }
+          reshape('regularPoly', { sides: event.target.value })
         })
       },
       mouseDown (opts) {
@@ -299,60 +307,23 @@ export default {
         if (svgCanvas.getMode() === 'star') {
           const cx = Number(newFO.getAttribute('cx'))
           const cy = Number(newFO.getAttribute('cy'))
-          const point = Number(newFO.getAttribute('point'))
-          const orient = newFO.getAttribute('orient')
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
-          const radialshift = Number(newFO.getAttribute('radialshift'))
-
-          let x = opts.mouse_x
-          let y = opts.mouse_y
-
-          const circumradius =
-            Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / 1.5
+          const circumradius = Math.hypot(opts.mouse_x - cx, opts.mouse_y - cy) / 1.5
           const RadiusMultiplier = document.getElementById('RadiusMultiplier').value
-          const inradius =
-            circumradius / RadiusMultiplier
+          const inradius = circumradius / RadiusMultiplier
           newFO.setAttribute('r', circumradius)
           newFO.setAttribute('r2', inradius)
           newFO.setAttribute('starRadiusMultiplier', RadiusMultiplier)
-
-          let polyPoints = ''
-          for (let s = 0; point >= s; s++) {
-            let angle = 2.0 * Math.PI * (s / point)
-            if (orient === 'point') {
-              angle -= Math.PI / 2
-            } else if (orient === 'edge') {
-              angle = angle + Math.PI / point - Math.PI / 2
-            }
-
-            x = circumradius * Math.cos(angle) + cx
-            y = circumradius * Math.sin(angle) + cy
-
-            polyPoints += x + ',' + y + ' '
-
-            if (!isNaN(inradius)) {
-              angle = 2.0 * Math.PI * (s / point) + Math.PI / point
-              if (orient === 'point') {
-                angle -= Math.PI / 2
-              } else if (orient === 'edge') {
-                angle = angle + Math.PI / point - Math.PI / 2
-              }
-              angle += radialshift
-
-              x = inradius * Math.cos(angle) + cx
-              y = inradius * Math.sin(angle) + cy
-
-              polyPoints += x + ',' + y + ' '
-            }
-          }
-          newFO.setAttribute('points', polyPoints)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
-          /* const shape = */ newFO.getAttribute('shape')
-
+          // The paint was set at the start of the gesture: a stroke width of
+          // 1, the default, is not written there, and reading it back gave 0.
+          newFO.setAttribute('points', starPoints({
+            cx,
+            cy,
+            point: Number(newFO.getAttribute('point')),
+            r: circumradius,
+            r2: inradius,
+            radialshift: Number(newFO.getAttribute('radialshift')) || 0,
+            orient: newFO.getAttribute('orient')
+          }))
           return {
             started: true
           }
@@ -360,35 +331,10 @@ export default {
         if (svgCanvas.getMode() === 'polygon') {
           const cx = Number(newFO.getAttribute('cx'))
           const cy = Number(newFO.getAttribute('cy'))
-          const sides = Number(newFO.getAttribute('sides'))
-          // const orient = newFO.getAttribute('orient');
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
-
-          let x = opts.mouse_x
-          let y = opts.mouse_y
-
-          const edg =
-            Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / 1.5
-          newFO.setAttribute('edge', edg)
-
-          const inradius = (edg / 2) * cot(Math.PI / sides)
-          const circumradius = inradius * sec(Math.PI / sides)
-          let points = ''
-          for (let s = 0; sides >= s; s++) {
-            const angle = (2.0 * Math.PI * s) / sides
-            x = circumradius * Math.cos(angle) + cx
-            y = circumradius * Math.sin(angle) + cy
-
-            points += x + ',' + y + ' '
-          }
-
-          // const poly = newFO.createElementNS(NS.SVG, 'polygon');
-          newFO.setAttribute('points', points)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
+          const edge = Math.hypot(opts.mouse_x - cx, opts.mouse_y - cy) / 1.5
+          newFO.setAttribute('edge', edge)
+          // The paint was set at the start of the gesture (see the star).
+          newFO.setAttribute('points', polygonPoints({ cx, cy, sides: Number(newFO.getAttribute('sides')), edge }))
           return {
             started: true
           }
@@ -429,6 +375,7 @@ export default {
           if (elem?.getAttribute('shape') === 'star') {
             if (opts.selectedElement && !opts.multiselected) {
               $id('starNumPoints').value = elem.getAttribute('point')
+              $id('RadiusMultiplier').value = elem.getAttribute('starRadiusMultiplier') ?? 3
               $id('radialShift').value = elem.getAttribute('radialshift')
               showPanel(true, 'star')
             } else {

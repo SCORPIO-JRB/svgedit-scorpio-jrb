@@ -126,3 +126,17 @@ export const readsOwnKeys = (node) => {
   }
   return node.matches?.('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="combobox"], [role="textbox"], [role="spinbutton"]') ?? false
 }
+
+/** Undo and redo, in canonical form. */
+export const HISTORY_SHORTCUTS = new Set(['mod+z', 'mod+y', 'mod+shift+z'])
+
+/**
+ * The numeric field of the panels that has the focus while it shows the
+ * value it sent (Enter, its arrows, a drag of its label) and nothing is
+ * typed in it. Undo and redo there are those of the drawing: the undo of
+ * its text showed a value the object did not have, and sent it on leaving.
+ * @param {EventTarget[]} path - From composedPath()
+ * @returns {Element|null}
+ */
+export const committedField = (path) =>
+  path.find((node) => node?.localName === 'se-spin-input' && !node.manualEdit) ?? null

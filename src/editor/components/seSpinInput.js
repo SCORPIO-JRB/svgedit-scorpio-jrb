@@ -323,7 +323,12 @@ export class SESpinInput extends HTMLElement {
         this.#commitValue(input.value)
       } else if (e.key === 'Escape') {
         e.preventDefault()
+        // Escape puts back the value being typed; with nothing typed, it
+        // leaves the field: Delete, the arrows and the other keys act on the
+        // drawing again.
+        const typed = this.manualEdit
         this.#revertValue()
+        if (!typed) input.blur()
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         this.manualEdit = false
       }

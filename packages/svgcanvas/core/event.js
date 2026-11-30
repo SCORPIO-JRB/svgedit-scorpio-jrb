@@ -42,6 +42,7 @@ import {
   parentToDrawing
 } from './multi-transform.js'
 import { isFidelityOn } from './fidelity.js'
+import { NS } from './namespaces.js'
 import { startTextBoxResize, resizeTextBox, restoreContent } from './text-lines.js'
 
 // The tools whose points snap while drawing (lot V2). The grid keeps its own
@@ -364,11 +365,18 @@ const snapTargets = (moving) => {
   moving.filter(Boolean).forEach((elem) => {
     for (let node = elem; node && node !== content; node = node.parentNode) { excluded.add(node) }
   })
+  // Nor the connectors joined to it: they follow the gesture.
+  const moves = (id) => {
+    const end = id && content.querySelector(`[id="${CSS.escape(id)}"]`)
+    return Boolean(end) && moving.some((elem) => elem?.contains?.(end))
+  }
+  const follows = (elem) => (elem.getAttributeNS(NS.SE, 'connector') ?? '').split(' ').some(moves)
   const candidates = []
   const visible = (elem) => elem.getAttribute('display') !== 'none' && elem.style?.display !== 'none'
   const take = (parent) => {
     for (const elem of parent.children) {
-      if (!excluded.has(elem) && elem.getBBox && visible(elem) && !['title', 'defs', 'desc', 'metadata', 'style'].includes(elem.tagName)) {
+      if (!excluded.has(elem) && elem.getBBox && visible(elem) && !['title', 'defs', 'desc', 'metadata', 'style'].includes(elem.tagName) &&
+        !follows(elem)) {
         candidates.push(elem)
       }
     }
@@ -1806,7 +1814,9 @@ const mouseUpEvent = (evt) => {
         }
       } else if (svgCanvas.getCurConfig().selectNew) {
         const modes = ['circle', 'ellipse', 'square', 'rect', 'fhpath', 'line', 'fhellipse', 'fhrect', 'star', 'polygon', 'shapelib']
-        if (modes.indexOf(svgCanvas.getCurrentMode()) !== -1 && !evt.altKey) {
+        // Not when another tool was chosen during the fade in (E just after
+        // a rectangle): the next gesture is its own.
+        if (modes.includes(drawnWith) && svgCanvas.getCurrentMode() === drawnWith && !evt.altKey) {
           svgCanvas.setMode('select')
         }
         svgCanvas.selectOnly([element], true)

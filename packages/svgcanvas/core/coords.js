@@ -68,6 +68,27 @@ const pathMap = [
 // lists the lowercase 'z'; derive its type rather than hardcoding it.
 const CLOSEPATH_TYPE = pathMap.indexOf('z')
 
+// One unit in the last place of a single precision number, relatively.
+const SINGLE_PRECISION_NOISE = 2 ** -23
+
+/**
+ * A value computed with a matrix of the SVG DOM, which holds single precision
+ * numbers, without their noise: a scale of 1.2 is 1.2000000476837158 there,
+ * and a width of 100 resized by a grip became 120.00000476837158 in the file
+ * and in the W field. The value goes to the nearest number of at most two
+ * decimals only when it is that close to it; any other value is kept.
+ * @param {any} value
+ * @returns {any} The value, cleaned if it is a number
+ */
+export const denoise = (value) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value
+  for (let digits = 0; digits <= 2; digits++) {
+    const rounded = Number(value.toFixed(digits))
+    if (Math.abs(rounded - value) <= Math.abs(value) * SINGLE_PRECISION_NOISE) return rounded
+  }
+  return value
+}
+
 /**
  * Applies coordinate changes to an element based on the given matrix.
  * @function module:coords.remapElement
@@ -85,10 +106,8 @@ export const remapElement = (selected, changes, m) => {
     selected?.parentNode?.parentNode?.localName === 'svg'
 
   const finishUp = () => {
-    if (doSnapping) {
-      for (const [attr, value] of Object.entries(changes)) {
-        changes[attr] = snapToGrid(value)
-      }
+    for (const [attr, value] of Object.entries(changes)) {
+      changes[attr] = doSnapping ? snapToGrid(value) : denoise(value)
     }
     assignAttributes(selected, changes, 1000, true)
   }
@@ -296,8 +315,8 @@ export const remapElement = (selected, changes, m) => {
     case 'polygon': {
       changes.points.forEach(pt => {
         const { x, y } = remap(pt.x, pt.y)
-        pt.x = x
-        pt.y = y
+        pt.x = denoise(x)
+        pt.y = denoise(y)
       })
       const pstr = changes.points.map(pt => `${pt.x},${pt.y}`).join(' ')
       selected.setAttribute('points', pstr)
